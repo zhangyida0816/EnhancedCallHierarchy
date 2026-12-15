@@ -1,0 +1,11 @@
+explicit argument=0
+implicit argument=0
+chained upper bound=0
+intersection=0
+overriding class=3
+own=3
+explicit default=2
+cast this=1
+cast new=1
+super=0
+anonymous argument stack: f <- call <- up

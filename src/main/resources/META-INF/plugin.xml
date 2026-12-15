@@ -1,0 +1,13 @@
+<idea-plugin>
+    <id>local.enhanced.call.hierarchy</id>
+    <name>Enhanced Call Hierarchy</name>
+    <vendor>Local Development</vendor>
+    <description>Explore Java callers through intermediate interface and superclass contracts at every level of the built-in Call Hierarchy. Choose Standard, Enhanced or Full per tab. Full includes alternative implementations for impact analysis.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.java</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <projectConfigurable parentId="tools" id="local.callhierarchy.options"
+                             instance="local.callhierarchy.Options" displayName="Enhanced Call Hierarchy"/>
+        <callHierarchyProvider language="JAVA" implementationClass="local.callhierarchy.integration.EnhancedProvider" order="first"/>
+    </extensions>
+</idea-plugin>

@@ -1,0 +1,12 @@
+.sdk/
+.gradle/
+.idea/
+.intellijPlatform/
+build/
+out/
+*.iml
+verification-*/
+review-1.0.0/
+*.log
+.env
+.env.*

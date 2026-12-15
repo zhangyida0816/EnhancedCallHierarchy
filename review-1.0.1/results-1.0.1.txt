@@ -1,0 +1,41 @@
+1.0.1 SHA-256 f7e200c98f07d3fd70473d4cfca0d495e5b138d55f44b82158b9570ed91a5e80
+testUpcastDoesNotInvokeSuper Base ENHANCED {created=POLYMORPHIC, direct=DIRECT, open=POLYMORPHIC, self=POLYMORPHIC} warnings=[]
+testUpcastDoesNotInvokeSuper Base FULL {created=POLYMORPHIC, direct=DIRECT, open=POLYMORPHIC, self=POLYMORPHIC} warnings=[]
+testDefaultFallback Api ENHANCED {ok=DIRECT} warnings=[]
+testFullLastSlot ENHANCED budget remaining=1 rows=[mix]
+testFullLastSlot FULL budget remaining=1 rows=[Tree memory limit reached. Narrow the scope and refresh.]
+testInheritedThenOverridden Leaf ENHANCED {concrete=POLYMORPHIC, inherited=POLYMORPHIC, viaApi=POLYMORPHIC} warnings=[]
+testInheritedThenOverridden Leaf FULL {concrete=POLYMORPHIC, inherited=POLYMORPHIC, viaApi=POLYMORPHIC} warnings=[]
+testInvalidatedRoot enabled=false title=Invalid target
+testChainedUpperBound Left ENHANCED {bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testChainedUpperBound Left FULL {alsoBad=FAMILY, bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testDefaultBody Api ENHANCED {exact=POLYMORPHIC, open=POLYMORPHIC, own=POLYMORPHIC, viaSuper=DIRECT} warnings=[]
+testDefaultBody Api FULL {exact=POLYMORPHIC, open=POLYMORPHIC, own=POLYMORPHIC, viaSuper=DIRECT} warnings=[]
+testArgumentBoundary caller=PsiAnonymousClass next=[Field or initializer. Upward traversal ends here.]
+testConstructorReference callers={make=true, regular=false} warnings=[]
+testEnumConstant callers=[A, B] warnings=[]
+testMethodRef Base ENHANCED {bound=DIRECT, sibling=POLYMORPHIC} warnings=[]
+testMethodRef Left ENHANCED {} warnings=[]
+testReferenceBudget callers=[first] warnings=[refs]
+testChangedScopeSameName changed scope children=[outside] stale=false
+testFixedGenericSlot Impl ENHANCED {bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testFixedGenericSlot Impl FULL {bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testIntersection Left ENHANCED {bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testIntersection Left FULL {bad=POLYMORPHIC, ok=POLYMORPHIC} warnings=[]
+testLostScope after deleting named scope children=[outside] stale=false
+testScopeAndRecursiveCycle ENHANCED cycle children=1 closed=true
+testScopeAndRecursiveCycle FULL cycle children=1 closed=true
+testAnonymousArgument Left ENHANCED {<anonymous@157>=POLYMORPHIC} warnings=[]
+testAnonymousArgument Left FULL {<anonymous@157>=POLYMORPHIC, <anonymous@195>=FAMILY} warnings=[]
+testStaticImport p.Util ENHANCED {use=DIRECT} warnings=[]
+1) testUpcastDoesNotInvokeSuper(local.callhierarchy.integration.AuditTest)
+2) testFullLastSlot(local.callhierarchy.integration.AuditTest)
+3) testChainedUpperBound(local.callhierarchy.integration.AuditTest)
+4) testDefaultBody(local.callhierarchy.integration.AuditTest)
+5) testArgumentBoundary(local.callhierarchy.integration.AuditTest)
+6) testChangedScopeSameName(local.callhierarchy.integration.AuditTest)
+7) testFixedGenericSlot(local.callhierarchy.integration.AuditTest)
+8) testIntersection(local.callhierarchy.integration.AuditTest)
+9) testLostScope(local.callhierarchy.integration.AuditTest)
+10) testAnonymousArgument(local.callhierarchy.integration.AuditTest)
+Tests run: 19,  Failures: 10

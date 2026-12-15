@@ -1,0 +1,5 @@
+JUnit version 4.13.2
+OK (1 test)
+JUnit version 4.13.2
+................2 modules / 1000 clients: enhanced 753.7 ms, next 236.6 ms, full 309.3 ms
+OK (31 tests)
