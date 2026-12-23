@@ -1,6 +1,7 @@
 package local.callhierarchy.integration;
 
 import com.intellij.ide.hierarchy.HierarchyTreeStructure;
+import com.intellij.ide.hierarchy.HierarchyNodeDescriptor;
 import com.intellij.ide.hierarchy.call.CallHierarchyBrowser;
 import com.intellij.openapi.actionSystem.*;
 import com.intellij.openapi.actionSystem.ex.ComboBoxAction;
@@ -19,7 +20,10 @@ public final class EnhancedBrowser extends CallHierarchyBrowser {
     private Mode mode;
     private volatile CallerTree current;
     private boolean refreshScheduled;
+    private static final long REFRESH_TIMEOUT = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
     private Timer pendingRefresh;
+    private long refreshStarted;
+    private boolean refreshTimedOut;
     private boolean pendingCurrentOnly = true;
 
     EnhancedBrowser(PsiMethod method, Mode initial) {
@@ -29,6 +33,13 @@ public final class EnhancedBrowser extends CallHierarchyBrowser {
 
     Mode mode() { return mode == null ? Mode.STANDARD : mode; }
     CallerTree active() { return current; }
+
+    @Override protected PsiElement getOpenFileElementFromDescriptor(@NotNull HierarchyNodeDescriptor descriptor) {
+        CallerTree session = current;
+        var mark = session == null ? null : session.mark(descriptor);
+        if (mark != null && mark.occurrence() != null) return mark.occurrence().getElement();
+        return super.getOpenFileElementFromDescriptor(descriptor);
+    }
 
     @Override protected void configureTree(@NotNull Tree tree) {
         super.configureTree(tree);
@@ -72,16 +83,33 @@ public final class EnhancedBrowser extends CallHierarchyBrowser {
         if (old != null) old.cancel();
     }
 
+    private void stopWaiting() {
+        if (pendingRefresh != null) pendingRefresh.stop();
+        pendingRefresh = null;
+        pendingCurrentOnly = true;
+        refreshStarted = 0;
+    }
+
     @Override protected void doRefresh(boolean currentOnly) {
-        if (myProject.isDisposed() || isDisposed() || getHierarchyBase() == null) return;
+        if (myProject.isDisposed() || isDisposed() || getHierarchyBase() == null) {
+            stopWaiting();
+            return;
+        }
         pendingCurrentOnly &= currentOnly;
-        // In 242 an AsyncTreeModel exists before getRoot() has completed.
-        // HierarchyBrowserBaseEx.storePaths requires a non-null native tree node.
+        // IDEA 242 stores expansion paths against a non-null async model root.
         var tree = getCurrentTree();
         if (tree == null || tree.getModel() == null || tree.getModel().getRoot() == null) {
+            long now = System.nanoTime();
+            if (refreshStarted == 0) refreshStarted = now;
+            if (now - refreshStarted >= REFRESH_TIMEOUT) {
+                stopWaiting();
+                refreshTimedOut = true;
+                return;
+            }
             if (pendingRefresh == null) {
                 String view = getCurrentViewType();
                 pendingRefresh = new Timer(50, event -> {
+                    if (event.getSource() != pendingRefresh) return;
                     pendingRefresh = null;
                     doRefresh(java.util.Objects.equals(view,getCurrentViewType()));
                 });
@@ -90,22 +118,21 @@ public final class EnhancedBrowser extends CallHierarchyBrowser {
             }
             return;
         }
-        if (pendingRefresh != null) pendingRefresh.stop();
-        pendingRefresh = null;
         boolean one = pendingCurrentOnly;
-        pendingCurrentOnly = true;
+        stopWaiting();
+        refreshTimedOut = false;
         if (!one || getCallerType().equals(getCurrentViewType())) invalidateSession();
         super.doRefresh(one);
     }
 
     @Override public void dispose() {
-        if (pendingRefresh != null) pendingRefresh.stop();
+        stopWaiting();
         invalidateSession();
         super.dispose();
     }
 
     void select(Mode selected) {
-        if (selected == mode || !getCallerType().equals(getCurrentViewType())) return;
+        if ((selected == mode && !refreshTimedOut) || !getCallerType().equals(getCurrentViewType())) return;
         mode = selected;
         Settings.get(myProject).mode = selected;
         invalidateSession();
@@ -126,8 +153,8 @@ public final class EnhancedBrowser extends CallHierarchyBrowser {
             boolean valid = getHierarchyBase() != null;
             p.setEnabled(valid && up && Settings.get(myProject).enabled);
             p.setText(!valid ? Messages.text("missing") : mode().title() +
-                    (up && current != null && current.stale() ? Messages.text("stale") : ""));
-            p.setDescription(up ? mode().help() : Messages.text("up"));
+                    (up && (refreshTimedOut || current != null && current.stale()) ? Messages.text("stale") : ""));
+            p.setDescription(!up ? Messages.text("up") : refreshTimedOut ? Messages.text("retry") : mode().help());
         }
         @Override protected @NotNull DefaultActionGroup createPopupActionGroup(@NotNull JComponent button, @NotNull DataContext context) {
             DefaultActionGroup choices = new DefaultActionGroup();

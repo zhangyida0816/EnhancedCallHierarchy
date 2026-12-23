@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.intellij.platform") version "2.2.1"
 }
 group = "local.callhierarchy"
-version = "1.0.1"
+version = "1.0.3"
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(21)) }
 repositories {
     mavenCentral()

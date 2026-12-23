@@ -3,7 +3,9 @@ param(
     [string]$IdeaHome = ".sdk/idea",
     [string]$JbrHome = ".sdk/jbr",
     [string]$GradleHome = ".sdk/gradle/gradle-8.10.2",
-    [string]$Zip = "build/distributions/EnhancedCallHierarchy-1.0.1.zip"
+    [string]$Zip = "build/distributions/EnhancedCallHierarchy-1.0.3.zip",
+    [ValidateRange(0,100000)][int]$StressRounds = 0,
+    [ValidateRange(768,4096)][int]$HeapMiB = 2048
 )
 $ErrorActionPreference = "Stop"
 $IdeaHome = (Resolve-Path -LiteralPath $IdeaHome).Path
@@ -15,21 +17,31 @@ if ($info.buildNumber -ne '242.21829.142') { throw 'Expected SDK build 242.21829
 $launch = $info.launch | Where-Object { $_.os -eq 'Windows' -and $_.arch -eq 'amd64' } | Select-Object -First 1
 $vm = ($launch.additionalJvmArguments -replace '%IDE_HOME%', $IdeaHome) | Where-Object { $_ -notmatch 'paths.selector|splash' }
 $cp = "$IdeaHome/lib/*;$IdeaHome/lib/modules/*;$IdeaHome/plugins/java/lib/modules/*;$IdeaHome/plugins/java/lib/*;$GradleHome/lib/junit-4.13.2.jar;$GradleHome/lib/hamcrest-core-1.3.jar;$GradleHome/lib/plugins/opentest4j-1.3.0.jar;$root/classes"
-Expand-Archive -LiteralPath $Zip -DestinationPath "$root/unpacked"
-$jar = Get-ChildItem "$root/unpacked/EnhancedCallHierarchy/lib" -Filter '*.jar'
-if ($jar.Count -ne 1) { throw "Expected one plugin JAR" }
-$files = (Get-ChildItem src/test/java -Recurse -Filter *.java).FullName
-& javac -proc:none -encoding UTF-8 -cp "$cp;$($jar.FullName)" -d "$root/classes" $files
-if ($LASTEXITCODE) { throw "Test compilation failed" }
+$Zip = (Resolve-Path -LiteralPath $Zip).Path
+& javac -proc:none -encoding UTF-8 -cp $cp -d "$root/classes" tools/DistributionCheck.java src/test/java/local/callhierarchy/integration/BaselineTest.java
+if ($LASTEXITCODE) { throw "Archive test compilation failed" }
 function Invoke-HierarchyCheck([string]$Name, [string]$Classpath, [string[]]$Tests, [string]$NativeOnly) {
     $dir = "$root/$Name"
     & $java @vm "-Didea.home.path=$IdeaHome" "-Didea.system.path=$dir/system" "-Didea.config.path=$dir/config" `
         "-Didea.plugins.path=$dir/plugins" "-Didea.log.path=$dir/log" "-Didea.force.use.core.classloader=true" `
         "-Didea.use.core.classloader.for.plugin.path=true" "-Djava.awt.headless=true" "-Didea.is.unit.test=true" `
-        "-DexpectNativeOnly=$NativeOnly" -ea -Xmx2g -cp $Classpath org.junit.runner.JUnitCore @Tests
+        "-Dhierarchy.archive=$Zip" "-Dhierarchy.unpack=$root/unpacked" `
+        "-DexpectNativeOnly=$NativeOnly" "-Dhierarchy.stress.rounds=$StressRounds" -ea "-Xmx${HeapMiB}m" -cp $Classpath org.junit.runner.JUnitCore @Tests
     if ($LASTEXITCODE) { throw "$Name failed" }
 }
 $baseline = 'local.callhierarchy.integration.BaselineTest'
-Invoke-HierarchyCheck 'native' $cp @($baseline) 'true'
-Invoke-HierarchyCheck 'packaged' "$cp;$($jar.FullName)" @($baseline,'local.callhierarchy.integration.NativeTest','local.callhierarchy.integration.UiComponentTest','local.callhierarchy.integration.ReviewRegressionTest','local.callhierarchy.integration.TreeTest','local.callhierarchy.engine.SearchTest','local.callhierarchy.integration.ScaleTest') 'false'
+Invoke-HierarchyCheck 'native' $cp @($baseline,'DistributionCheck') 'true'
+$jar = Get-ChildItem "$root/unpacked/EnhancedCallHierarchy/lib" -Filter '*.jar'
+if ($jar.Count -ne 1) { throw "Expected one plugin JAR" }
+$files = (Get-ChildItem src/test/java -Recurse -Filter *.java).FullName
+& javac -proc:none -encoding UTF-8 -cp "$cp;$($jar.FullName)" -d "$root/classes" $files
+if ($LASTEXITCODE) { throw "Test compilation failed" }
+$testRoot = (Resolve-Path 'src/test/java').Path
+$suites = @(Get-ChildItem $testRoot -Recurse -Filter '*Test.java' | Sort-Object FullName | ForEach-Object {
+    $_.FullName.Substring($testRoot.Length + 1).Replace('\','.').Replace('/','.').Replace('.java','')
+})
+if ($suites -notcontains $baseline -or $suites -notcontains 'local.callhierarchy.integration.StabilityTest') {
+    throw 'Required integration tests missing'
+}
+Invoke-HierarchyCheck 'packaged' "$cp;$($jar.FullName)" $suites 'false'
 Get-FileHash -LiteralPath $Zip -Algorithm SHA256

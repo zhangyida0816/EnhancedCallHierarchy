@@ -1,0 +1,77 @@
+CHECK testNoPartialCacheWhenCancelled after cancel retained=0 marks=0
+CHECK testAbstractSiblingContracts ENHANCED {a=POLYMORPHIC/1, b=POLYMORPHIC/1, c=POLYMORPHIC/1} warnings=[]
+CHECK testAbstractSiblingContracts FULL {a=POLYMORPHIC/1, b=POLYMORPHIC/1, c=POLYMORPHIC/1, d=FAMILY/1} warnings=[]
+CHECK testBoundedImplementation ENHANCED {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testBoundedImplementation FULL {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testOverrideViaAdapter ENHANCED {api=POLYMORPHIC/1, base=POLYMORPHIC/1, middle=POLYMORPHIC/1} warnings=[]
+CHECK testOverrideViaAdapter FULL {api=POLYMORPHIC/1, base=POLYMORPHIC/1, middle=POLYMORPHIC/1} warnings=[]
+CHECK testSelfCapture ENHANCED {self=POLYMORPHIC/1} warnings=[]
+CHECK testSelfCapture FULL {self=POLYMORPHIC/1} warnings=[]
+CHECK testDirectMethodRefTypedByTarget source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Right>
+CHECK testDirectMethodRefTypedByTarget source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Base>
+CHECK testDirectMethodRefTypedByTarget ENHANCED {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testDirectMethodRefTypedByTarget source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Right>
+CHECK testDirectMethodRefTypedByTarget source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Base>
+CHECK testDirectMethodRefTypedByTarget FULL {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testPackagePrivate superCount=0
+CHECK testPackagePrivate ENHANCED {base=POLYMORPHIC/1} warnings=[]
+CHECK testPackagePrivate FULL {base=POLYMORPHIC/1} warnings=[]
+CHECK testMethodReferenceType source=Right::f qualifier=PsiReferenceExpression:Right type=null qualifierType=null functional=PsiType:Action<Right>
+CHECK testMethodReferenceType source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Base>
+CHECK testMethodReferenceType ENHANCED {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testMethodReferenceType source=Right::f qualifier=PsiReferenceExpression:Right type=null qualifierType=null functional=PsiType:Action<Right>
+CHECK testMethodReferenceType source=Base::f qualifier=PsiReferenceExpression:Base type=null qualifierType=null functional=PsiType:Action<Base>
+CHECK testMethodReferenceType FULL {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testUnrelatedStaticAndConstructors FULL {x=DIRECT/1} warnings=[]
+CHECK testUnrelatedStaticAndConstructors FULL {y=DIRECT/1} warnings=[]
+CHECK testTransparentCase ENHANCED {outer=DIRECT/1} warnings=[]
+CHECK testTransparentCase FULL {inherited=FAMILY/1, inner=FAMILY/1, outer=DIRECT/1} warnings=[]
+CHECK testTransparentCase ENHANCED {inherited=POLYMORPHIC/1, inner=POLYMORPHIC/1} warnings=[]
+CHECK testTransparentCase FULL {inherited=POLYMORPHIC/1, inner=POLYMORPHIC/1, outer=FAMILY/1} warnings=[]
+CHECK testAbstractPackagePrivate superCount=0
+CHECK testAbstractPackagePrivate ENHANCED {base=POLYMORPHIC/1, sub=POLYMORPHIC/1} warnings=[]
+CHECK testAbstractPackagePrivate FULL {base=POLYMORPHIC/1, sub=POLYMORPHIC/1} warnings=[]
+CHECK testScopeBeforeFirstQuery stale=false rows=[]
+CHECK testDirectRefInterface ENHANCED {bad=POLYMORPHIC/1, yes=POLYMORPHIC/1} warnings=[]
+CHECK testDirectRefInterface FULL {bad=POLYMORPHIC/1, yes=POLYMORPHIC/1} warnings=[]
+CHECK testBudgetInterleave ENHANCED remaining=0 rows=[mix]
+CHECK testBudgetInterleave FULL remaining=-1 rows=[mix]
+CHECK testAnonymousConstructor ref=PsiJavaCodeReferenceElement:Item parent=PsiNewExpression:new Item(1) resolve=PsiClass:Item
+CHECK testAnonymousConstructor ref=PsiJavaCodeReferenceElement:Item parent=PsiAnonymousClass resolve=PsiClass:Item
+CHECK testAnonymousConstructor native=PsiMethod:normal
+CHECK testAnonymousConstructor native=PsiAnonymousClass
+CHECK testAnonymousConstructor ENHANCED {normal=DIRECT/1} warnings=[]
+CHECK testAnonymousConstructor FULL {normal=DIRECT/1} warnings=[]
+CHECK testOccurrenceAnchor native occurrence offset line=4 real call line=4 caller=PsiAnonymousClass
+CHECK testChainedGenericAdapter ENHANCED {ok=POLYMORPHIC/1} warnings=[]
+CHECK testChainedGenericAdapter FULL {bad=FAMILY/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testAnonymousConstructorDelegation ENHANCED {Child=DIRECT/1, Item=DIRECT/1} warnings=[]
+CHECK testBoundedClient ENHANCED {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testBoundedClient FULL {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testInheritedInterfaceDefault ENHANCED {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testInheritedInterfaceDefault FULL {bad=POLYMORPHIC/1, good=POLYMORPHIC/1} warnings=[]
+CHECK testNonFinalSiblingUpcast ENHANCED {bad=POLYMORPHIC/1, open=POLYMORPHIC/1} warnings=[]
+CHECK testNonFinalSiblingUpcast FULL {bad=POLYMORPHIC/1, open=POLYMORPHIC/1} warnings=[]
+CHECK testSiblingSharedInterfaceUpcast ENHANCED {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testSiblingSharedInterfaceUpcast FULL {bad=POLYMORPHIC/1, ok=POLYMORPHIC/1} warnings=[]
+CHECK testUnrelatedPackagesOverloadChain FULL {base=POLYMORPHIC/1} warnings=[]
+CHECK testReabstractedImplementation ENHANCED {bad=POLYMORPHIC/1, open=POLYMORPHIC/1} warnings=[]
+CHECK testReabstractedImplementation FULL {bad=POLYMORPHIC/1, open=POLYMORPHIC/1} warnings=[]
+CHECK testArrayGenericSlot ENHANCED {primitive=POLYMORPHIC/1, scalar=POLYMORPHIC/1, yes=POLYMORPHIC/1} warnings=[]
+CHECK testArrayGenericSlot FULL {primitive=POLYMORPHIC/1, scalar=POLYMORPHIC/1, yes=POLYMORPHIC/1} warnings=[]
+Time: 14.091
+1) testBoundedImplementation(local.callhierarchy.integration.StabilityTest)
+2) testSelfCapture(local.callhierarchy.integration.StabilityTest)
+3) testDirectMethodRefTypedByTarget(local.callhierarchy.integration.StabilityTest)
+4) testMethodReferenceType(local.callhierarchy.integration.StabilityTest)
+5) testAbstractPackagePrivate(local.callhierarchy.integration.StabilityTest)
+6) testScopeBeforeFirstQuery(local.callhierarchy.integration.StabilityTest)
+7) testDirectRefInterface(local.callhierarchy.integration.StabilityTest)
+8) testAnonymousConstructor(local.callhierarchy.integration.StabilityTest)
+9) testBoundedClient(local.callhierarchy.integration.StabilityTest)
+10) testInheritedInterfaceDefault(local.callhierarchy.integration.StabilityTest)
+11) testNonFinalSiblingUpcast(local.callhierarchy.integration.StabilityTest)
+12) testSiblingSharedInterfaceUpcast(local.callhierarchy.integration.StabilityTest)
+13) testReabstractedImplementation(local.callhierarchy.integration.StabilityTest)
+14) testArrayGenericSlot(local.callhierarchy.integration.StabilityTest)
+Tests run: 25,  Failures: 14

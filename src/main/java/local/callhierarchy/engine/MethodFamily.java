@@ -13,11 +13,15 @@ final class MethodFamily {
     private final GlobalSearchScope scope;
     private final int limit;
     private final Set<PsiClass> witnesses = new HashSet<>();
-    private final Set<PsiMethod> scanned = new HashSet<>();
+    // Each top-level signature covers its whole override subtree. A newly
+    // discovered independent contract adds another frontier, never its descendants.
+    private final Deque<PsiMethod> roots = new ArrayDeque<>();
+    private final Map<PsiClass, Optional<PsiMethod>> dispatch = new HashMap<>();
     private final Set<PsiMethod> family = new LinkedHashSet<>();
     private Set<PsiMethod> compatible;
     private final Map<PsiMethod,Boolean> compatibleMemo = new HashMap<>();
     private final Map<PsiType,Boolean> receiverMemo = new HashMap<>();
+    private final Map<PsiMethod,Map<PsiMethod,Boolean>> packageOverrides = new HashMap<>();
     private int work;
     boolean truncated;
 
@@ -44,10 +48,11 @@ final class MethodFamily {
         stack.push(method);
         while (!stack.isEmpty()) {
             PsiMethod next = stack.pop();
-            if (family.contains(next)) continue;
             if (!spend()) return;
-            family.add(next);
-            if (!fixed(next)) Collections.addAll(stack, next.findSuperMethods());
+            if (!family.add(next) || fixed(next)) continue;
+            PsiMethod[] parents = next.findSuperMethods();
+            if (parents.length == 0) roots.addLast(next);
+            else Collections.addAll(stack, parents);
         }
     }
 
@@ -60,23 +65,18 @@ final class MethodFamily {
 
     /** Full is a second pass. Closing over parents can introduce another interface. */
     Set<PsiMethod> extras() {
-        if (!fixed(root)) {
-            Set<PsiMethod> done = new HashSet<>();
-            while (!truncated && done.size() < family.size()) {
-                for (PsiMethod m : List.copyOf(family)) {
-                    if (!done.add(m)) continue;
-                    if (truncated) break;
-                    check.run();
-                    if (!m.hasModifierProperty(PsiModifier.FINAL)) {
-                        OverridingMethodsSearch.search(m, scope, true).forEach(child -> {
-                            check.run();
-                            addWithParents(child);
-                            return !truncated;
-                        });
-                    }
-                    inspectChildren(m, false);
-                }
+        while (!roots.isEmpty() && !truncated) {
+            PsiMethod m = roots.removeFirst();
+            check.run();
+            if (!m.hasModifierProperty(PsiModifier.FINAL)) {
+                OverridingMethodsSearch.search(m, scope, true).forEach(child -> {
+                    if (linked(m, child)) addWithParents(child);
+                    return !truncated;
+                });
             }
+            // Abstract roots already included all implementations on the first
+            // pass. Concrete roots previously excluded overriding descendants.
+            if (!same(m,root) || hasBody()) inspectChildren(m, false);
         }
         Set<PsiMethod> result = new LinkedHashSet<>(family);
         result.removeAll(compatible);
@@ -85,17 +85,19 @@ final class MethodFamily {
 
     private void inspectChildren(PsiMethod m, boolean firstPass) {
         PsiClass owner = m.getContainingClass();
-        if (owner == null || owner.hasModifierProperty(PsiModifier.FINAL) || truncated || !scanned.add(m)) return;
-        boolean contract = owner.isInterface() || m.hasModifierProperty(PsiModifier.ABSTRACT);
-        if (!contract && !m.hasModifierProperty(PsiModifier.PUBLIC)) return;
+        if (owner == null || owner.hasModifierProperty(PsiModifier.FINAL) || truncated) return;
+        boolean contract = m.hasModifierProperty(PsiModifier.ABSTRACT);
+        if (firstPass && !contract && !m.hasModifierProperty(PsiModifier.PUBLIC)) return;
         ClassInheritorsSearch.search(owner, scope, true).forEach(child -> {
             if (!spend()) return false;
             if (child.getLanguage() != com.intellij.lang.java.JavaLanguage.INSTANCE) return true;
             PsiMethod actual = effectiveMethod(child, m, owner);
-            if (actual == null || actual.getContainingClass() == null || fixed(actual)) return true;
-            if (!contract && !same(m, actual)) return true;
+            if (actual == null || actual.getContainingClass() == null || fixed(actual) || !linked(m, actual))
+                return !truncated;
+            if (firstPass && !contract && !same(m, actual)) return true;
             if (firstPass) witnesses.add(child);
-            addWithParents(actual);
+            if (!family.contains(actual)) addWithParents(actual);
+            if (truncated) return false;
             // A public inherited implementation may satisfy an interface introduced only
             // by a subclass. Compare signatures after substitution into the subclass.
             if (actual.hasModifierProperty(PsiModifier.PUBLIC)) {
@@ -106,13 +108,14 @@ final class MethodFamily {
                 Deque<PsiClass> todo = new ArrayDeque<>(Arrays.asList(child.getInterfaces()));
                 while (!todo.isEmpty()) {
                     PsiClass it = todo.pop();
-                    if (!visited.add(it)) continue;
                     if (!spend()) return false;
+                    if (!visited.add(it)) continue;
                     PsiSubstitutor inChild = TypeConversionUtil.getSuperClassSubstitutor(it, child, PsiSubstitutor.EMPTY);
                     for (PsiMethod candidate : it.findMethodsByName(m.getName(), false)) {
-                        check.run();
+                        if (!spend()) return false;
                         if (!fixed(candidate) && MethodSignatureUtil.isSubsignature(candidate.getSignature(inChild), impl)) {
-                            addWithParents(candidate);
+                            if (!family.contains(candidate)) addWithParents(candidate);
+                            if (truncated) return false;
                         }
                     }
                     Collections.addAll(todo, it.getInterfaces());
@@ -120,6 +123,31 @@ final class MethodFamily {
             }
             return !truncated;
         });
+    }
+
+    // A matching signature in a different package can declare an unrelated
+    // method. Follow real overrides, including a public intermediate override
+    // that makes the method inheritable across the package boundary.
+    private boolean linked(PsiMethod base, PsiMethod actual) {
+        if (same(base, actual) || !base.hasModifierProperty(PsiModifier.PACKAGE_LOCAL)) return true;
+        Map<PsiMethod,Boolean> known = packageOverrides.computeIfAbsent(base, ignored -> new HashMap<>());
+        Boolean cached = known.get(actual);
+        if (cached != null) return cached;
+        Deque<PsiMethod> queue = new ArrayDeque<>();
+        Set<PsiMethod> visited = new HashSet<>();
+        queue.add(actual);
+        while (!queue.isEmpty()) {
+            PsiMethod current = queue.removeFirst();
+            if (!visited.add(current)) continue;
+            if (!spend()) return false;
+            if (same(base, current) || Boolean.TRUE.equals(known.get(current))) {
+                known.put(actual, true);
+                return true;
+            }
+            if (!known.containsKey(current)) Collections.addAll(queue, current.findSuperMethods());
+        }
+        for (PsiMethod method : visited) known.put(method, false);
+        return false;
     }
 
     private PsiMethod effectiveMethod(PsiClass child, PsiMethod method, PsiClass owner) {
@@ -162,22 +190,71 @@ final class MethodFamily {
                         ? null : m.getContainingClass().getQualifiedName()) && same(x, m));
     }
 
+    // An interface default has an executable body just like a class method.
+    // Explicit super calls have already been classified before this point.
+    boolean hasBody() { return !root.hasModifierProperty(PsiModifier.ABSTRACT); }
+
+    private PsiMethod dispatchOn(PsiClass receiver) {
+        PsiClass owner = root.getContainingClass();
+        if (receiver == null || owner == null || receiver instanceof PsiTypeParameter
+                || !InheritanceUtil.isInheritorOrSelf(receiver, owner, true)) return null;
+        if (same(receiver, owner)) return root;
+        return dispatch.computeIfAbsent(receiver, c -> Optional.ofNullable(effectiveMethod(c, root, owner))).orElse(null);
+    }
+
+    boolean inheritsBody(PsiClass receiver) { return same(root, dispatchOn(receiver)); }
+
+    private boolean overridesBody(PsiClass receiver) {
+        PsiMethod actual = dispatchOn(receiver);
+        return actual != null && !same(root,actual) && linked(root,actual);
+    }
+
     boolean canReceive(PsiType type, PsiClass receiver, boolean exact) {
-        if (receiver == null || type == null) return true;
-        if (exact && !InheritanceUtil.isInheritorOrSelf(receiver,root.getContainingClass(),true)) return false;
-        return receiverMemo.computeIfAbsent(type, key -> compatibleReceiver(key,receiver));
+        if (type == null) return true;
+        if (exact && receiver != null && !InheritanceUtil.isInheritorOrSelf(receiver,root.getContainingClass(),true))
+            return false;
+        return receiverMemo.computeIfAbsent(type, this::compatibleBounds);
+    }
+
+    private boolean compatibleBounds(PsiType type) {
+        Deque<PsiType> queue = new ArrayDeque<>();
+        Set<PsiType> seen = new HashSet<>();
+        queue.add(type);
+        int remaining = limit;
+        while (!queue.isEmpty()) {
+            check.run();
+            if (--remaining < 0) {
+                truncated = true;
+                return true;
+            }
+            PsiType next = queue.removeFirst();
+            if (!seen.add(next)) continue;
+            if (next instanceof PsiIntersectionType intersection) {
+                Collections.addAll(queue, intersection.getConjuncts());
+            } else if (next instanceof PsiCapturedWildcardType capture) {
+                queue.add(capture.getUpperBound());
+            } else if (next instanceof PsiWildcardType wildcard) {
+                queue.add(wildcard.getExtendsBound());
+            } else if (next instanceof PsiClassType cls) {
+                PsiClass receiver = cls.resolve();
+                if (receiver instanceof PsiTypeParameter p) {
+                    Collections.addAll(queue, p.getExtendsListTypes());
+                } else if (receiver != null) {
+                    if (hasBody() && overridesBody(receiver)) return false;
+                    // Additional marker interfaces need not declare the method.
+                    if (next != type && receiver.isInterface() && root.getContainingClass() != null
+                            && !root.getContainingClass().hasModifierProperty(PsiModifier.FINAL)
+                            && receiver.findMethodsByName(root.getName(),true).length == 0) continue;
+                    if (!compatibleReceiver(next,receiver)) return false;
+                }
+            }
+        }
+        return true;
     }
 
     private boolean compatibleReceiver(PsiType type, PsiClass receiver) {
         PsiClass owner = root.getContainingClass();
         if (owner == null) return false;
-        if (receiver instanceof PsiTypeParameter p) {
-            for (PsiClassType bound : p.getExtendsListTypes()) {
-                PsiClass upper = bound.resolve();
-                if (upper != null && !(upper instanceof PsiTypeParameter) && !compatibleReceiver(bound,upper)) return false;
-            }
-            return true;
-        }
         if (InheritanceUtil.isInheritorOrSelf(receiver, owner, true)) return true;
         if (InheritanceUtil.isInheritorOrSelf(owner, receiver, true)) return compatibleArguments(type,receiver,owner);
         if (!owner.isInterface() && !receiver.isInterface()) return false;
@@ -189,24 +266,11 @@ final class MethodFamily {
         return false;
     }
 
-    private static boolean compatibleArguments(PsiType type, PsiClass receiver, PsiClass implementation) {
+    private boolean compatibleArguments(PsiType type, PsiClass receiver, PsiClass implementation) {
         if (!(type instanceof PsiClassType declared) || !declared.hasParameters() || declared.isRaw()) return true;
         var sub = TypeConversionUtil.getSuperClassSubstitutor(receiver,implementation,PsiSubstitutor.EMPTY);
         var projected = JavaPsiFacade.getElementFactory(receiver.getProject()).createType(receiver,sub);
-        // Unknown instantiations must stay candidates. Use the platform's
-        // assignability rules for concrete types, including wildcard bounds.
-        if (projected.isRaw() || PsiTypesUtil.mentionsTypeParameters(projected,p -> true)
-                || PsiTypesUtil.mentionsTypeParameters(declared,p -> true)) return true;
-        // Expression types may contain compiler captures of the original
-        // wildcard. Compare the declared bound, not the synthetic variable.
-        var original = declared.resolveGenerics().getSubstitutor();
-        var restored = original;
-        for (PsiTypeParameter parameter : receiver.getTypeParameters()) {
-            if (original.substitute(parameter) instanceof PsiCapturedWildcardType captured)
-                restored = restored.put(parameter,captured.getWildcard());
-        }
-        if (restored != original)
-            declared = JavaPsiFacade.getElementFactory(receiver.getProject()).createType(receiver,restored);
-        return TypeConversionUtil.isAssignable(declared,projected);
+        if (projected.isRaw()) return true;
+        return new GenericArguments(check, () -> truncated = true).mayMatch(declared, projected);
     }
 }

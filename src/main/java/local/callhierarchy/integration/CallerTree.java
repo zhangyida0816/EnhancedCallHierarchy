@@ -8,22 +8,30 @@ import com.intellij.openapi.progress.*;
 import com.intellij.openapi.project.*;
 import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.psi.*;
+import com.intellij.psi.search.*;
+import com.intellij.psi.search.scope.packageSet.*;
 import com.intellij.psi.util.PsiModificationTracker;
 import local.callhierarchy.*;
 import local.callhierarchy.engine.CallerSearch;
 import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import static com.intellij.ide.hierarchy.HierarchyBrowserBaseEx.*;
 import static local.callhierarchy.Messages.text;
 import static local.callhierarchy.engine.CallerSearch.*;
 
 /** Lifetime and cancellation token are the identity of this tree, one per native sheet generation. */
 final class CallerTree extends HierarchyTreeStructure {
-    record Mark(int depth, boolean cycle, boolean uncertain, String label, String tooltip) {}
-    private final Map<HierarchyNodeDescriptor, Mark> metadata = new ConcurrentHashMap<>();
+    record Mark(int depth, boolean cycle, boolean uncertain, String label, String tooltip,
+                SmartPsiElementPointer<PsiElement> occurrence) {}
+    private volatile Map<HierarchyNodeDescriptor, Mark> metadata = new ConcurrentHashMap<>();
     private final LinkedHashMap<PsiMethod, Result> cache = new LinkedHashMap<>(16, .75f, true);
     private final Settings.Limits limits;
     private final String scope;
+    private final ScopeVersion scopeVersion;
+    private final long scopeStamp;
+    private final NamedScope namedScope;
+    private final String definition;
     final Mode mode;
     private volatile boolean cancelled;
     private int weight;
@@ -37,21 +45,41 @@ final class CallerTree extends HierarchyTreeStructure {
     // without calling buildChildren. Check the stamps on toolbar updates too.
     boolean stale() {
         Revision base = revision;
-        if (!stale && base != null && !cancelled && !myProject.isDisposed()
-                && (base.psi != PsiModificationTracker.getInstance(myProject).getModificationCount()
-                || base.roots != ProjectRootManager.getInstance(myProject).getModificationCount())) {
+        if (!stale && !cancelled && !myProject.isDisposed() &&
+                (scopeChanged() || base != null &&
+                (base.psi != PsiModificationTracker.getInstance(myProject).getModificationCount()
+                || base.roots != ProjectRootManager.getInstance(myProject).getModificationCount()))) {
             stale = true;
             synchronized (cache) { cache.clear(); weight = 0; }
         }
         return stale;
     }
 
+    private boolean scopeChanged() {
+        if (scopeVersion == null) return false;
+        if (definition == null || scopeStamp != scopeVersion.current()) return true;
+        // Also handle a holder replacing the set before delivering notifications.
+        NamedScope current = NamedScopesHolder.getScope(myProject,scope);
+        return current == null || current.getValue() == null || !definition.equals(current.getValue().getText());
+    }
+
+    private SearchScope searchScope(PsiClass root) {
+        // Never pass an unknown custom scope name through the native All fallback.
+        if (scopeVersion != null) return GlobalSearchScopesCore.filterScope(myProject,namedScope);
+        return SCOPE_ALL.equals(scope) ? GlobalSearchScope.allScope(myProject) : getSearchScope(scope,root);
+    }
+
     CallerTree(PsiMethod root, String scope, Mode mode, Settings.Limits limits) {
         super(root.getProject(), new CallHierarchyNodeDescriptor(root.getProject(),null,root,true,false));
         this.mode = mode;
-        this.scope = scope;
+        this.scope = scope == null ? SCOPE_ALL : scope;
+        boolean builtin = Set.of(SCOPE_ALL,SCOPE_TEST,SCOPE_PROJECT,SCOPE_MODULE,SCOPE_CLASS).contains(this.scope);
+        scopeVersion = builtin ? null : myProject.getService(ScopeVersion.class);
+        scopeStamp = builtin ? 0 : scopeVersion.current();
+        namedScope = builtin ? null : NamedScopesHolder.getScope(myProject,this.scope);
+        definition = namedScope == null || namedScope.getValue() == null ? null : namedScope.getValue().getText();
         this.limits = limits;
-        metadata.put(getBaseDescriptor(), new Mark(0,false,false,"",null));
+        metadata.put(getBaseDescriptor(), new Mark(0,false,false,"",null,null));
     }
 
     Mark mark(Object node) { return node == null ? null : metadata.get(node); }
@@ -61,7 +89,7 @@ final class CallerTree extends HierarchyTreeStructure {
         synchronized (cache) {
             cache.clear();
             weight = retainedSites = 0;
-            metadata.clear();
+            metadata = new ConcurrentHashMap<>();
         }
     }
 
@@ -89,11 +117,13 @@ final class CallerTree extends HierarchyTreeStructure {
                 return status(parent,"invalid");
 
             Result result;
+            long smart = DumbService.getInstance(myProject).getModificationTracker().getModificationCount();
+            Revision snapshot = revision;
+            if (snapshot == null) snapshot = new Revision(
+                    PsiModificationTracker.getInstance(myProject).getModificationCount(),
+                    ProjectRootManager.getInstance(myProject).getModificationCount());
             synchronized (cache) {
-                if (revision == null) revision = new Revision(
-                        PsiModificationTracker.getInstance(myProject).getModificationCount(),
-                        ProjectRootManager.getInstance(myProject).getModificationCount());
-                long smart = DumbService.getInstance(myProject).getModificationTracker().getModificationCount();
+                if (revision == null) revision = snapshot;
                 if (index != smart) {
                     cache.clear();
                     weight = 0;
@@ -103,61 +133,10 @@ final class CallerTree extends HierarchyTreeStructure {
             }
             boolean cacheMiss = result == null;
             if (result == null) {
-                result = new CallerSearch(m, getSearchScope(scope,root.getContainingClass()), limits, this::check).search(mode);
+                result = new CallerSearch(m, searchScope(root.getContainingClass()), limits, this::check).search(mode);
                 check();
             }
-            List<Object> nodes = new ArrayList<>();
-            Map<HierarchyNodeDescriptor, Mark> pending = new LinkedHashMap<>();
-            int count = 0;
-            int budget = Math.max(50000,limits.references() * 3);
-            for (Group group : result.groups()) {
-                check();
-                if (retainedSites + count + group.sites().size() > budget) {
-                    nodes.add(info(parent,"treeLimit"));
-                    break;
-                }
-                count += group.sites().size();
-                boolean cycle = false;
-                for (var ancestor = node; ancestor != null; ancestor = (CallHierarchyNodeDescriptor)ancestor.getParentDescriptor()) {
-                    if (PsiManager.getInstance(myProject).areElementsEquivalent(group.caller(),ancestor.getEnclosingElement())) {
-                        cycle = true;
-                        break;
-                    }
-                }
-                var child = new CallHierarchyNodeDescriptor(myProject,parent,group.sites().getFirst().reference().getElement(),false,true);
-                int i = 0;
-                for (Site site : group.sites()) {
-                    check();
-                    child.addReference(site.reference());
-                    if (i++ > 0) child.incrementUsageCount();
-                }
-                if (cycle) child.setCachedChildren(new Object[0]);
-                pending.put(child, describe(path,group,cycle));
-                nodes.add(child);
-            }
-            for (String warning : result.warnings()) nodes.add(info(parent,warning));
-            Object[] children = nodes.toArray();
-            synchronized (cache) {
-                check();
-                if (stale()) return status(parent,"changed");
-                if (retainedSites + count > budget) return status(parent,"treeLimit");
-                // Publish only complete batches. Even the last metadata write
-                // may race a platform cancellation or a tab being disposed.
-                boolean committed = false;
-                try {
-                    for (var entry : pending.entrySet()) {
-                        metadata.put(entry.getKey(),entry.getValue());
-                        check();
-                    }
-                    if (cacheMiss && result.warnings().isEmpty() && pending.size() == result.groups().size())
-                        remember(m,result);
-                    retainedSites += count;
-                    committed = true;
-                    return children;
-                } finally {
-                    if (!committed) pending.keySet().forEach(metadata::remove);
-                }
-            }
+            return publish(node, path, m, result, cacheMiss);
         } catch (ProcessCanceledException e) {
             throw e;
         } catch (IndexNotReadyException e) {
@@ -169,17 +148,116 @@ final class CallerTree extends HierarchyTreeStructure {
         }
     }
 
+    private Object[] publish(CallHierarchyNodeDescriptor node, Mark path, PsiMethod m, Result result, boolean cacheMiss) {
+        int requested = 0;
+        for (Group group : result.groups()) {
+            check();
+            requested += group.sites().size();
+        }
+        // Reserve before fitting. Racing branches see the actual remaining
+        // capacity, and no PSI work or metadata publication occurs under lock.
+        int reserved;
+        Map<HierarchyNodeDescriptor, Mark> marks;
+        Map<HierarchyNodeDescriptor, Mark> pending = new LinkedHashMap<>();
+        synchronized (cache) {
+            if (cancelled) throw new ProcessCanceledException();
+            int budget = Math.max(50000,limits.references() * 3);
+            reserved = Math.min(requested, Math.max(0, budget - retainedSites));
+            retainedSites += reserved;
+            marks = metadata;
+        }
+        boolean committed = false;
+        try {
+            boolean limited = reserved < requested;
+            List<Group> groups = limited ? fit(result.groups(), reserved) : result.groups();
+            List<Object> nodes = new ArrayList<>();
+            for (Group group : groups) {
+                check();
+                boolean cycle = false;
+                for (var ancestor = node; ancestor != null; ancestor = (CallHierarchyNodeDescriptor)ancestor.getParentDescriptor()) {
+                    if (PsiManager.getInstance(myProject).areElementsEquivalent(group.caller(),ancestor.getEnclosingElement())) {
+                        cycle = true;
+                        break;
+                    }
+                }
+                PsiElement first = group.sites().getFirst().reference().getElement();
+                PsiElement anchor = callerAnchor(first);
+                var child = new CallHierarchyNodeDescriptor(myProject,node,anchor,false,true);
+                int i = 0;
+                for (Site site : group.sites()) {
+                    check();
+                    child.addReference(site.reference());
+                    if (i++ > 0) child.incrementUsageCount();
+                }
+                if (cycle) child.setCachedChildren(new Object[0]);
+                // IDEA derives the enclosing member from the descriptor anchor.
+                // Anonymous creation arguments require a separate source target.
+                pending.put(child, describe(path,group,cycle,
+                        anchor == first ? null : SmartPointerManager.createPointer(first)));
+                nodes.add(child);
+            }
+            if (limited) nodes.add(info(node,"treeLimit"));
+            for (String warning : result.warnings()) nodes.add(info(node,warning));
+            Object[] children = nodes.toArray();
+            // Children remain unreachable until this method returns. Publish their
+            // marks outside the cache lock so cancellation never waits for a batch.
+            for (var entry : pending.entrySet()) {
+                marks.put(entry.getKey(),entry.getValue());
+                check();
+            }
+            if (stale()) return status(node,"changed");
+            check();
+            synchronized (cache) {
+                if (cancelled) throw new ProcessCanceledException();
+                if (!stale) {
+                    if (cacheMiss && result.warnings().isEmpty() && !limited) remember(m,result);
+                    committed = true;
+                    return children;
+                }
+            }
+            return status(node,"changed");
+        } finally {
+            if (!committed) {
+                synchronized (cache) {
+                    if (!cancelled) retainedSites -= reserved; // cancel() already reset the tree
+                }
+                pending.keySet().forEach(marks::remove);
+            }
+        }
+    }
+
+    // Keep Enhanced sites across ALL callers before spending slots on Full-only
+    // evidence. Called only if the reservation cannot cover all sites.
+    private List<Group> fit(List<Group> groups, int slots) {
+        var selected = new LinkedHashMap<PsiMember,List<Site>>();
+        for (int pass = 0; pass < 2 && slots > 0; pass++) {
+            for (Group group : groups) {
+                for (Site site : group.sites()) {
+                    check();
+                    if ((site.kind() == Kind.FAMILY) != (pass == 1)) continue;
+                    selected.computeIfAbsent(group.caller(), ignored -> new ArrayList<>()).add(site);
+                    if (--slots == 0) break;
+                }
+                if (slots == 0) break;
+            }
+        }
+        var result = new ArrayList<Group>();
+        selected.forEach((caller,sites) -> result.add(new Group(caller,sites)));
+        return result;
+    }
+
     private void remember(PsiMethod m, Result value) {
         Result previous = cache.put(m,value);
         weight += value.checked() - (previous == null ? 0 : previous.checked());
         while (cache.size() > limits.cache() || weight > 30000) weight -= cache.pollFirstEntry().getValue().checked();
     }
 
-    private static Mark describe(Mark parent, Group group, boolean cycle) {
+    private Mark describe(Mark parent, Group group, boolean cycle, SmartPsiElementPointer<PsiElement> occurrence) {
         int[] totals = new int[Kind.values().length];
         int deferred = 0;
         Set<String> sources = new LinkedHashSet<>();
         for (Site site : group.sites()) {
+            check();
             totals[site.kind().ordinal()]++;
             if (site.deferred()) deferred++;
             if (sources.size() < 6) {
@@ -203,7 +281,7 @@ final class CallerTree extends HierarchyTreeStructure {
         if (cycle) labels.add(text("cycle"));
         String label = labels.isEmpty() ? "" : "  [" + String.join(" · ",labels) + "]";
         return new Mark(parent.depth+1,cycle,parent.uncertain || uncertain || deferred > 0,
-                label, String.join(", ",sources) + (parent.uncertain ? " — " + text("path.help") : ""));
+                label, String.join(", ",sources) + (parent.uncertain ? " — " + text("path.help") : ""), occurrence);
     }
 
     private Object[] status(HierarchyNodeDescriptor parent, String key) { return new Object[]{info(parent,key)}; }

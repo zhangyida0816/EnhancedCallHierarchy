@@ -1,0 +1,57 @@
+Enhanced Call Hierarchy 1.0.3 | Windows | IC-242.21829.142 | 2026-12-21
+SHA256 642b5cf20155400200b63921ddf9e38cf854c5f183a7cdd0bb13c6e50ea7054c
+
+Gradle final suites: tests=94, errors=0, failures=0, skipped=0
+local.callhierarchy.engine.SearchTest 9
+local.callhierarchy.integration.AuditTest 25
+local.callhierarchy.integration.BaselineTest 1
+local.callhierarchy.integration.BrowserTest 3
+local.callhierarchy.integration.ChainTest 2
+local.callhierarchy.integration.ModuleBoundaryTest 1
+local.callhierarchy.integration.NativeTest 3
+local.callhierarchy.integration.PrecisionTest 7
+local.callhierarchy.integration.ReviewRegressionTest 9
+local.callhierarchy.integration.ScaleTest 1
+local.callhierarchy.integration.StabilityTest 25
+local.callhierarchy.integration.TreeTest 6
+local.callhierarchy.integration.UiComponentTest 2
+
+[navigator]
+.Native baseline [com.intellij.ide.hierarchy.call.JavaCallHierarchyProvider@6f0938f0] caller@48@53 Sample.caller()(2 usages)  ()
+.IDE installer verified local.enhanced.call.hierarchy 1.0.3 on IC-242.21829.142 unpacked 57967 bytes
+OK (2 tests)
+.Native baseline [local.callhierarchy.integration.EnhancedProvider@4acad6df, com.intellij.ide.hierarchy.call.JavaCallHierarchyProvider@4adb33c] caller@48@53 Sample.caller()(2 usages)  ()
+.IDE navigator caller -> entry -> caller, offset 128
+OK (94 tests)
+
+[verifier]
+Plugin local.enhanced.call.hierarchy:1.0.3 against IC-242.21829.142: Compatible
+2026-12-21T14:09:58 [main] INFO  verification - Total amount of plugins and dependencies downloaded: 0 B
+
+[soak1]
+SOAK rounds=1 elapsed=0.3s heapMiB=86 sampledPeakMiB=131 cancelled=1
+SOAK rounds=30000 elapsed=1482.3s heapMiB=87 sampledPeakMiB=249 cancelled=3000
+SOAK queries=30000 median=44.5ms p95=78.7ms max=1528.8ms
+
+[jdk8]
+javac 1.8.0_514
+anonymous argument stack: f <- call <- up
+Java 8 stack work <- call <- dispatch <- entry
+Java 8 stack <init> <- <init> <- create <- start
+OK method references and this/super
+javac 1.8.0_514
+JDK8 cases 25 files 30
+
+[legacy-Audit]
+OK (19 tests)
+
+[legacy-Modules]
+OK (1 test)
+
+[legacy-Stability]
+1) testOccurrenceAnchor(local.callhierarchy.integration.StabilityTest)
+Tests run: 25,  Failures: 1
+
+[legacy-Browser]
+1) testEditorOffsets(local.callhierarchy.integration.BrowserTest)
+Tests run: 2,  Failures: 1

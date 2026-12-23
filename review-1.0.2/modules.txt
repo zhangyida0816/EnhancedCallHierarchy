@@ -1,0 +1,4 @@
+CHECK testSameFqnAcrossModules ENHANCED managerEquivalent=true rows=[alpha]
+CHECK testSameFqnAcrossModules FULL managerEquivalent=true rows=[alpha]
+Time: 8.392
+OK (1 test)

@@ -1,0 +1,5 @@
+CHECK editor expected=4 direct=4 occurrence=3
+CHECK switch end=FULL other=ENHANCED preference=FULL
+Time: 9.618
+1) testEditorOffsets(local.callhierarchy.integration.BrowserTest)
+Tests run: 2,  Failures: 1

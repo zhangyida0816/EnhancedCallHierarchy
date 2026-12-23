@@ -51,6 +51,7 @@ public final class CallerSearch {
         Set<PsiMethod> related = family.enhanced();
         if (family.truncated) warnings.add("familyLimit");
         collect(related, false);
+        if (family.truncated) warnings.add("familyLimit");
         if (includeFamily && !stopped) {
             Set<PsiMethod> extras = family.truncated ? Set.of() : family.extras();
             if (family.truncated) warnings.add("fullLimit");
@@ -97,6 +98,10 @@ public final class CallerSearch {
             resolved = call.resolveMethod();
         } else if (parent instanceof PsiNewExpression creation && creation.getClassReference() == element) {
             resolved = creation.resolveConstructor();
+        } else if (parent instanceof PsiAnonymousClass anon && anon.getBaseClassReference() == element
+                && anon.getParent() instanceof PsiNewExpression creation) {
+            // The class reference resolves to the class, not the selected overload.
+            resolved = creation.resolveConstructor();
         } else if (element instanceof PsiNewExpression creation) {
             resolved = creation.resolveConstructor();
         } else if (element instanceof PsiEnumConstant constant) {
@@ -117,17 +122,39 @@ public final class CallerSearch {
             }
             if (!family.contains(resolved, true)) return;
         }
-        PsiMember caller = CallHierarchyNodeDescriptor.getEnclosingElement(element);
+        PsiMember caller = CallHierarchyNodeDescriptor.getEnclosingElement(callerAnchor(element));
         if (caller == null) { warnings.add("unresolved"); return; }
         if (!callers.containsKey(caller) && callers.size() >= limits.callers()) {
             warnings.add(full ? "fullCallers" : "callers");
             stopped = true;
             return;
         }
-        boolean deferred = methodRef || PsiTreeUtil.getParentOfType(element, PsiLambdaExpression.class,
-                true, PsiMethod.class, PsiClass.class, PsiField.class) != null;
+        boolean deferred = methodRef || insideLambda(element,caller);
         seen.add(key);
         callers.computeIfAbsent(caller, k -> new ArrayList<>()).add(new Site(ref, resolved, via, kind, deferred));
+    }
+
+    // In Java PSI the argument list belongs to the anonymous class, but it is
+    // evaluated in the enclosing context. Keep the real reference for navigation.
+    private static boolean inCreation(PsiAnonymousClass c, PsiElement site) {
+        return c.getBaseClassReference() == site
+                || c.getArgumentList() != null && PsiTreeUtil.isAncestor(c.getArgumentList(), site, false);
+    }
+
+    public static PsiElement callerAnchor(PsiElement site) {
+        PsiElement anchor = site;
+        while (CallHierarchyNodeDescriptor.getEnclosingElement(anchor) instanceof PsiAnonymousClass c
+                && inCreation(c, anchor) && c.getParent() instanceof PsiNewExpression creation) {
+            anchor = creation;
+        }
+        return anchor;
+    }
+
+    private static boolean insideLambda(PsiElement element, PsiMember caller) {
+        for (PsiElement p = element; p != null && p != caller; p = p.getParent()) {
+            if (p instanceof PsiLambdaExpression) return true;
+        }
+        return false;
     }
 
     private Kind classify(PsiMethod resolved, PsiElement element) {
@@ -136,17 +163,31 @@ public final class CallerSearch {
         PsiExpression q = element instanceof PsiReferenceExpression expr ? expr.getQualifierExpression() : null;
         q = PsiUtil.skipParenthesizedExprDown(q);
         if (MethodFamily.fixed(resolved) || q instanceof PsiSuperExpression) return target ? Kind.DIRECT : Kind.FAMILY;
+        // A widening cast preserves object identity. Keep the overload chosen at
+        // the original call site and only narrow the receiver for dispatch.
+        while (q instanceof PsiTypeCastExpression cast && cast.getOperand() != null) {
+            PsiType to = cast.getType(), from = cast.getOperand().getType();
+            if (to == null || from == null || !TypeConversionUtil.isAssignable(to, from)) break;
+            q = PsiUtil.skipParenthesizedExprDown(cast.getOperand());
+        }
         PsiType type = q == null ? null : q.getType();
         if (element instanceof PsiMethodReferenceExpression mr) {
-            if (type == null && mr.getQualifierType() != null) type = mr.getQualifierType().getType();
+            // For an unbound instance reference the functional interface may
+            // narrow Base::f to a receiver of type Right. For obj::f the first
+            // parameter is an ordinary argument, never the receiver.
+            if (PsiMethodReferenceUtil.isStaticallyReferenced(mr)) {
+                PsiType functional = mr.getFunctionalInterfaceType();
+                type = functional == null ? null : PsiMethodReferenceUtil.getFirstParameterType(functional, mr);
+            }
+            if (type == null) type = PsiMethodReferenceUtil.getQualifierType(mr);
         } else if (q == null && element instanceof PsiReferenceExpression) {
             type = implicitReceiver(element, resolved.getContainingClass());
         }
         PsiClass receiver = PsiUtil.resolveClassInType(type);
         boolean exact = q instanceof PsiNewExpression || (receiver != null && receiver.hasModifierProperty(PsiModifier.FINAL));
         if (!family.canReceive(type, receiver, exact)) return Kind.FAMILY;
-        if (target && (exact || resolved.hasModifierProperty(PsiModifier.FINAL)
-                || resolved.getContainingClass().hasModifierProperty(PsiModifier.FINAL))) return Kind.DIRECT;
+        if ((target || family.hasBody() && family.inheritsBody(receiver)) &&
+                (exact || resolved.hasModifierProperty(PsiModifier.FINAL))) return Kind.DIRECT;
         return Kind.POLYMORPHIC;
     }
 
@@ -157,6 +198,7 @@ public final class CallerSearch {
         for (PsiClass c = PsiTreeUtil.getParentOfType(site,PsiClass.class); c != null;
              c = PsiTreeUtil.getParentOfType(c,PsiClass.class)) {
             check();
+            if (c instanceof PsiAnonymousClass a && inCreation(a,site)) continue;
             if (InheritanceUtil.isInheritorOrSelf(c,declaringClass,true))
                 return JavaPsiFacade.getElementFactory(site.getProject()).createType(c,PsiSubstitutor.EMPTY);
             if (c.hasModifierProperty(PsiModifier.STATIC)) break;

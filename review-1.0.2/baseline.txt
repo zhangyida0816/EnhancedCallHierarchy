@@ -1,0 +1,5 @@
+Time: 5.761
+OK (1 test)
+................2 modules / 1000 clients: enhanced 433.1 ms, next 120.5 ms, full 95.5 ms
+Time: 20.327
+OK (56 tests)

@@ -1,4 +1,91 @@
-# Enhanced Call Hierarchy 1.0.1 验收记录
+# Enhanced Call Hierarchy 1.0.3 验收记录
+
+2026-12-21 · Windows · IntelliJ IDEA Community 2024.2.1（IC-242.21829.142）· JBR 21.0.3 · Java 8 合成工程
+
+安装包 `EnhancedCallHierarchy-1.0.3.zip`，55,055 字节。SHA-256 为 `642b5cf20155400200b63921ddf9e38cf854c5f183a7cdd0bb13c6e50ea7054c`。以下结果限于本版及本次测试环境。文末保留早期版本的独立记录。
+
+## 桌面复测
+
+将该 ZIP 展开到独立插件目录，使用本地 242 SDK、JBR 和 runIde 测试配置启动真实 Windows IDEA。第四次启动使用 IDEA 安装器从交付 ZIP 解出的 JAR。日志确认启用时加载 1.0.3。工程使用合成 Java 8 代码，包含两个模块、生产根和测试根。四个进程均正常退出。
+
+| 验收操作 | 观察到的结果 |
+| --- | --- |
+| 原生快捷键和菜单 | 在第 6 行 ServiceA.work 上按 Ctrl + Alt + H 打开 Hierarchy。菜单“导航 → 调用层次结构”显示同一按键，点击后在原工具窗口打开 work。模式框位于作用域旁。 |
+| 标准、增强、完整 | 首次为标准模式。Production 下可见 DirectCaller.direct（两处）与 LoginAction.execute。切换增强后，沿 LoginAction 展开到 Dispatcher.dispatch，再到 Entry.login 和 Entry.other。完整模式增加 DirectCaller.sibling 和 OtherAction.execute 两个同族调用。多态及同族路径继续上溯时可见候选标记。 |
+| 原生工具栏和导航 | 验证字母排序、刷新、折叠和展开。双击 direct 定位第 26 行并高亮两个位置，F4 定位第 14 行，Enter 定位第 20 行。切到被调用方后模式框禁用。切回调用方后恢复完整模式。 |
+| 作用域 | ServiceA.work 完整模式下，Production 为 4 个调用者，Tests 只有 OnlyTest.check，All 合计 5 个。切回标准模式为 3 个。Probe.run 完整模式下，All、This Module、This Class、OnlyTest 分别为 4、3、1、0 个直接子节点。模块过滤掉 OtherModule.invoke，类范围仅留 Probe.local。保留 OnlyTest 再从 ServiceA.work 打开，仅见 OnlyTest.check。 |
+| 混合调用与字段 | Uses.mixed 在增强模式聚合 3 处，完整模式聚合 4 处，后者为直接 2、多态 1、同族 1。展开后 Uses.outer 标注候选路径，Uses.delayed 显示延迟 1。字段 flag 使用原生页面，无模式框。 |
+| 重设根、标签和重启 | 在 LoginAction.execute 节点按 Ctrl + Alt + H，以该方法为根并保留完整模式。固定 execute 后从菜单打开 work，新页继承完整模式。将 work 切回标准再切增强，execute 仍为完整模式。关闭后配置为 ENHANCED，重启后快捷键直接恢复增强模式，All 为 3 个调用者。 |
+| 禁用后恢复 | 在独立配置副本的 disabled_plugins.txt 中禁用插件，保留同一份插件 JAR，重启后日志确认禁用。Ctrl + Alt + H 仍可用，模式框和分类消失。All 显示与标准模式一致的 3 行及两处 direct 引用。 |
+
+## 1.0.2 审查问题回归
+
+[原始审查用例](review-1.0.2/REVIEW.md)保留原样。现行套件位于 [integration](src/test/java/local/callhierarchy/integration)。以方法体、可达调用者、标识、引用数和实际编辑器偏移判定。
+
+- 跨包独立同签名方法不再扩散到无关接口。同包中间类重写并提升可见性、合法的父类强制转换调用有正例。
+- 匿名类创建正确命中目标构造器，覆盖重载和嵌套创建。两个模式均可从 Base.f 展开到 Item、create、entry。双层接口适配场景均可连续展开到 call、dispatch、entry。
+- 非绑定实例方法引用考虑函数式接口的接收者参数，兄弟实现仅作同族候选。保留绑定对象引用、延迟标记、合法泛型、通配符和多维数组对照。
+- 多行匿名类实参的分组锚点仍指向外层创建表达式。原审查脚本直接比较节点锚点或使用未持有该树的浏览器。现行测试使用持有这棵树的浏览器，分别核对节点导航、occurrence 的 PSI 和编辑器光标，确保指向真实调用行及正确的上游。未将旧脚本笼统计为全通过。
+- 对整树仅余两个位置时的重入展开、取消回滚和重试执行断言。重入属于受控模拟，未证明原生调度一定发生这种交错。
+
+旧脚本对本版 ZIP 的结果分别为 Audit 19/19、Modules 1/1、Stability 24/25、Browser 1/2。两条未通过的断言为 testOccurrenceAnchor 和 testEditorOffsets，都要求第 4 行，却从分组节点或另一浏览器读到第 3 行。原生节点需要外层 new 才能识别上游方法，直接读取内部锚点的其他插件仍可能看到第 3 行。对用户操作另做了验证，当前浏览器通过 getOpenFileElementFromDescriptor 返回实参中的调用点。BrowserTest.testNativeOccurrenceRoundTrip 使用实际挂载的异步树，依次执行下一处、下一处、上一处，经过 caller、entry 回到 caller，往返时编辑器均定位在偏移 128。旧断言未计入现行套件通过数。
+
+## 构建和安装包验证
+
+| 检查 | 结果 |
+| --- | --- |
+| Gradle 8.10.2、JDK 21、目标 SDK | 离线 test、verifyPluginProjectConfiguration、buildPlugin 成功。最终套件 94 项，失败、错误、跳过均为 0。增加最后一项往返测试后重新执行了 test。 |
+| 安装器和无插件对照 | 独立进程 2/2。IDEA 读取描述、识别根目录并解包 57,967 字节的 JAR。无插件和启用后标准模式均显示 Sample.caller 的两处引用，偏移 48、53。插件注册 JAVA 层次结构提供器，沿用原快捷键。 |
+| 交付 ZIP | 从安装器解出的 JAR 运行现行套件 94/94。与源码测试存在重合，不相加。检查 ZIP、JAR 的 CRC、描述及资源，24 个类与 Gradle 输出及独立 javac 编译字节一致。 |
+| Plugin Verifier 1.384 | 本地 IC-242.21829.142 返回 Compatible，下载量 0 B。 |
+| Corretto 1.8.0_514 | 编译 5 个场景文件和运行时对照，另编译 25 组共 30 个审查样例文件。执行方法引用、this/super、匿名实参和两条多级调用栈对照。 |
+
+## 压力测试和适用范围
+
+同一安装包的 JAR 在 1 GiB 堆、两个模块、1,000 个调用者的合成场景交替运行增强与完整模式 30,000 轮，每轮检查 900 或 1,000 行，累计约 2,850 万行。3,000 次取消均被处理，未观察到内存溢出。耗时 1,482.3 秒，查询中位数 44.5 ms、P95 为 78.7 ms、最长 1,528.8 ms。首末轮回收后堆占用 86 和 87 MiB，采样峰值 249 MiB。测试定期请求垃圾回收，采样值不能代表瞬时最高值。该轮运行时有 93 项测试，后加的导航测试另在交付 JAR 上通过。
+
+详见 [测试摘要](review-1.0.3/results.txt)、[采样数据](review-1.0.3/soak.csv)及 [Java 8 样例](src/test/testData/java8)。运行方法见 [README](README.md)。
+
+建议在本次实际验证的 Windows IDEA Community 2024.2.1 环境使用，日常上溯优先增强模式。完整模式会展示可能绕过目标的同族调用。静态分析不能确定运行时注入和反射。性能数据衡量查询，未测真实业务仓库或桌面事件线程的最长停顿，不能据此保证任意工程无卡顿、无泄漏。
+
+本次未在设置界面逐步点击从磁盘安装及卸载，未验证热卸载。未覆盖 242.* 的每个构建、Ultimate、其他系统、第三方插件组合和全部语言环境。插件分析使用本地索引，未对 IDEA 整体抓包。未改动正式 IDE、业务代码或公开发布版本。
+
+---
+
+# Enhanced Call Hierarchy 1.0.2 修复与验收记录
+
+2026-12-16，Windows，IntelliJ IDEA Community 2024.2.1（IC-242.21829.142），JBR 21.0.3。安装文件为 `EnhancedCallHierarchy-1.0.2.zip`，50,467 字节。SHA-256 为 `7ce232a4f9695649d68d8a7afcdb2d7ae5d77aa8152590874f9f60d65d17b96a`。
+
+## 第二轮审查复测
+
+[原始审查报告](review-1.0.1/REVIEW.md)记录了 1.0.1 的行为。1.0.2 保留原始脚本，并将加强后的 [25 项用例](src/test/java/local/callhierarchy/integration/AuditTest.java) 加入常规回归。
+
+| 审查问题 | 1.0.2 验证结果 |
+| --- | --- |
+| 命名作用域变更 | 删除或同名替换作用域后，旧树提示变化且不出现范围外调用。使用已删除的名字新建树也不会自动查询 All。测试通过平台管理器执行。命名作用域之间可相互引用，任意命名规则变化都会使自定义范围的旧树要求刷新。 |
+| 匿名类构造实参 | 原生节点显示 call，能继续展开 up，节点可导航。隐式和显式 this 对兄弟实现的分类一致。双层匿名类实参中的 Lambda 保留延迟标记，循环路径终止。 |
+| 向上转型 | 对已覆盖目标的 final 子类，转型后的 this 和 new 调用只在完整模式标为同族。直接 super 和普通父类变量分别保留直接和多态分类。不同重载不混入。 |
+| 链式上界和交叉类型 | 链式上界、单层上界和交叉类型的兄弟类调用均从增强模式排除。 |
+| 泛型固定位置 | 固定参数冲突被排除，未知参数、重复变量、嵌套类型和双向通配符有正反例覆盖。 |
+| 整树额度 | 用反射将整树额度调至只剩 1 个，同一调用者两处引用保留目标直接调用，完整模式另显示截断提示。 |
+| 接口默认方法 | 采用方法体语义。显式接口 super 直达目标，继承默认实现的确切实例可命中，已覆盖目标的实现仅在完整模式显示同族。抽象接口按契约分析。 |
+| 深层重写性能 | 40 层重写链在 240 次关系预算下查到两端，预算 50 时提示截断且保留目标的直接调用。 |
+| 界面锁竞争 | 在标记写入钩子中断言未持有缓存锁。连续 3 次中途取消均回滚，重试成功。未测量高并发下的界面延迟。 |
+| 无根刷新 | Swing 组件测试模拟超过 5 秒，确认计时器停止、允许重新发起等待、销毁后不再重试。未模拟真实机器长时间失去响应。 |
+
+## 执行记录
+
+- Gradle 8.10.2 使用本地 SDK 离线运行 `test verifyPluginProjectConfiguration buildPlugin --continue`，构建成功。JUnit XML 合计 56 项，0 失败、0 错误、0 跳过。初次试跑受 Windows 注册表权限限制，改为在独立目录运行 IDEA 测试。中间版本曾误放行一个泛型接口上界，已修复并重跑。
+- 运行 `./tools/Test-Distribution.ps1`，仅加载解包后的 JAR。原生对照 1/1，带插件 56/56。再执行 `./review-1.0.1/Run-Audit.ps1 -Zip build/distributions/EnhancedCallHierarchy-1.0.2.zip`，原始审查用例 19/19。测试有重叠，未累加。ZIP 和 JAR 的 CRC 正常，23 个 class 均与编译输出逐字节一致。
+- Plugin Verifier 1.384 离线执行 check-plugin，明确指定本地 JBR 21.0.3 和 IC-242.21829.142，结果为 **Compatible**。声明安装范围仍是 242 到 242.*。
+- Corretto 1.8.0_514 编译了 Java 8 示例及 [派发对照程序](review-1.0.1/DispatchOracle.java)。对照程序全部断言通过，匿名类实参栈为 f ← call ← up。
+- 安装包双模块 1,000 个调用类的合成测试中，增强首层 576.7 ms、展开下一级 196.4 ms、完整首层 140.8 ms。顺序运行有预热差异，耗时不含窗口绘制和首次索引。
+
+本轮没有重新执行桌面安装、卸载、快捷键输入等人工 GUI 全流程，未测试 Ultimate、真实业务工程或长时间堆压力。历史版本的实测记录仅供对照。
+
+---
+
+## Enhanced Call Hierarchy 1.0.1 历史验收记录
 
 2026-12-15。Windows，IntelliJ IDEA Community 2024.2.1（IC-242.21829.142），Java 8 PSI 测试项目，插件运行环境 JBR 21.0.3。安装包为 [EnhancedCallHierarchy-1.0.1.zip](https://github.com/zhangyida0816/EnhancedCallHierarchy/releases/download/v1.0.1/EnhancedCallHierarchy-1.0.1.zip)，44,988 字节。SHA-256 为 `F7E200C98F07D3FD70473D4CFCA0D495E5B138D55F44B82158B9570ED91A5E80`。
 

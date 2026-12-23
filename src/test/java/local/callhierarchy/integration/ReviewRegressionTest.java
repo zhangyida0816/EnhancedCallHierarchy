@@ -121,9 +121,13 @@ public class ReviewRegressionTest extends LightJavaCodeInsightFixtureTestCase {
         var tree = new CallerTree(method("Node"),HierarchyBrowserBaseEx.SCOPE_ALL,Mode.ENHANCED,new Settings.Values().limits());
         var field = CallerTree.class.getDeclaredField("metadata");
         field.setAccessible(true);
+        var cacheField = CallerTree.class.getDeclaredField("cache");
+        cacheField.setAccessible(true);
+        var cache = cacheField.get(tree);
         class Trap extends java.util.concurrent.ConcurrentHashMap<Object,Object> {
             ProgressIndicatorBase indicator;
             @Override public Object put(Object k,Object v) {
+                assertFalse("Publishing nodes under the UI cache lock", Thread.holdsLock(cache));
                 Object old = super.put(k,v);
                 if(indicator!=null) indicator.cancel();
                 return old;

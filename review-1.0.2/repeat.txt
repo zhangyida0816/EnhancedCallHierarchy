@@ -1,0 +1,13 @@
+Time: 19.324
+1) testBoundedImplementation(local.callhierarchy.integration.StabilityTest)
+2) testDirectMethodRefTypedByTarget(local.callhierarchy.integration.StabilityTest)
+3) testPackagePrivate(local.callhierarchy.integration.StabilityTest)
+4) testMethodReferenceType(local.callhierarchy.integration.StabilityTest)
+5) testAbstractPackagePrivate(local.callhierarchy.integration.StabilityTest)
+6) testBudgetInterleave(local.callhierarchy.integration.StabilityTest)
+7) testAnonymousConstructor(local.callhierarchy.integration.StabilityTest)
+8) testOccurrenceAnchor(local.callhierarchy.integration.StabilityTest)
+9) testBoundedClient(local.callhierarchy.integration.StabilityTest)
+10) testUnrelatedPackagesOverloadChain(local.callhierarchy.integration.StabilityTest)
+11) testArrayGenericSlot(local.callhierarchy.integration.StabilityTest)
+Tests run: 25,  Failures: 11
