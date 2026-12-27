@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.intellij.platform") version "2.2.1"
 }
 group = "local.callhierarchy"
-version = "1.0.3"
+version = "1.0.4"
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(21)) }
 repositories {
     mavenCentral()
@@ -40,6 +40,7 @@ intellijPlatform {
         ides { if (file(sdk).isDirectory) local(sdk) else ide("IC-2024.2.1") }
     }
 }
+tasks.jar { from(listOf("LICENSE", "NOTICE.txt", "THIRD_PARTY_NOTICES.md")) { into("META-INF") } }
 tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
 tasks.test {
     maxHeapSize = "2g"

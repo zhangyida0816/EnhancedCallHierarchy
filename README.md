@@ -1,4 +1,6 @@
-# Enhanced Call Hierarchy 1.0.3
+# Enhanced Call Hierarchy 1.0.4
+
+Java caller analysis for IntelliJ IDEA 2024.2. Open the usual Call Hierarchy on a Java method and choose Standard (native IDEA), Enhanced (contract-aware caller search), or Full (includes alternative implementations for impact analysis). All analysis is local to the IDE: no sign-in, telemetry, network service or source upload is required. Project preferences are stored locally under a hashed project key. See the Chinese documentation below for detailed limits and usage.
 
 用于 IntelliJ IDEA 2024.2.1 的 Java 调用者分析插件。基线为 Windows 社区版 IC-242.21829.142，声明兼容 242 到 242.*。其他构建和 Ultimate 版的验证状态见 [测试记录](TEST_REPORT.md)。
 
@@ -6,9 +8,15 @@
 
 1.0.3 修复跨包同签名方法误合并、匿名类构造器漏查、非绑定方法引用误判、泛型边界和数组匹配、多行匿名类参数跳转偏移。多分支同时展开时先预留引用额度，取消后回收。
 
+## License / 许可证
+
+This project is free and open source under the [Apache License 2.0](LICENSE). See [NOTICE.txt](NOTICE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and third-party components.
+
+1.0.4 is a Marketplace preparation release: developer metadata, icon and license only; Java behavior and IDE compatibility remain unchanged from 1.0.3. / 1.0.4 仅更新上架元数据、图标和许可证，Java 功能及 IDE 兼容范围与 1.0.3 一致。
+
 ## 安装和使用
 
-1. 在 Settings → Plugins → 齿轮菜单 → **Install Plugin from Disk…** 中选择 **`EnhancedCallHierarchy-1.0.3.zip`**，无需解压。带有 `-source` 的 ZIP 供开发使用。本地构建后可在 `build/distributions/` 找到安装包。沿用 1.0.0 至 1.0.2 的插件 ID。保持内置 Java 插件启用，按 IDE 提示重启。
+1. 在 Settings → Plugins → 齿轮菜单 → **Install Plugin from Disk…** 中选择 **`EnhancedCallHierarchy-1.0.4.zip`**，无需解压。带有 `-source` 的 ZIP 供开发使用。本地构建后可在 `build/distributions/` 找到安装包。沿用 1.0.0 至 1.0.2 的插件 ID。保持内置 Java 插件启用，按 IDE 提示重启。
 2. 打开 Java 项目并等待索引完成。在 Java 方法定义名上按原生 **Ctrl + Alt + H**，或选择 Navigate → Call Hierarchy。使用自定义 Keymap 时沿用其原生绑定。
 3. 在原生 Hierarchy 页的 Scope 旁选模式。窗口过窄时请拉宽或查看工具栏的溢出菜单。首次默认标准模式。模式按项目记忆，每个已打开标签单独保存快照。
 4. 展开调用者，双击或用原生导航查看调用位置。选中节点再按同一快捷键，可以该方法为新根。向下视图使用原生查询，禁用模式选择。字段仍走原生浏览器。

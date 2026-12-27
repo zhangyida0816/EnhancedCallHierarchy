@@ -1,8 +1,22 @@
 <idea-plugin>
     <id>local.enhanced.call.hierarchy</id>
     <name>Enhanced Call Hierarchy</name>
-    <vendor>Local Development</vendor>
-    <description>Explore Java callers through intermediate interface and superclass contracts at every level of the built-in Call Hierarchy. Choose Standard, Enhanced or Full per tab. Full includes alternative implementations for impact analysis.</description>
+    <vendor url="https://github.com/zhangyida0816">Yida Zhang</vendor>
+    <description><![CDATA[
+        <p>Explore Java callers through interface and superclass contracts at every level of IntelliJ IDEA's existing Call Hierarchy.</p>
+        <ul>
+            <li><b>Standard:</b> original IDEA caller analysis.</li>
+            <li><b>Enhanced:</b> follow compatible implementations and intermediate contracts at each level while excluding known unrelated implementations.</li>
+            <li><b>Full:</b> include alternative implementations for impact analysis, with candidate paths explicitly labeled.</li>
+        </ul>
+        <p>Open Call Hierarchy on a Java method using its usual action or shortcut, then select a mode in the toolbar. Search scope and navigation remain available. Settings and search limits can be configured under Settings | Tools | Enhanced Call Hierarchy.</p>
+        <p>Static Java analysis uses the local IDE index; results do not prove runtime dispatch, reflection, or dependency injection. This release was tested on IntelliJ IDEA Community 2024.2.1 for Windows. No account, subscription, network service, or source upload is required.</p>
+        <p><a href="https://github.com/zhangyida0816/EnhancedCallHierarchy">Documentation and source repository</a> | <a href="https://github.com/zhangyida0816/EnhancedCallHierarchy/issues">Support and issue tracker</a></p>
+    ]]></description>
+    <change-notes><![CDATA[
+        <p>1.0.4 prepares the first JetBrains Marketplace release with an original icon, updated description, developer metadata, and Apache License 2.0. No changes to Java analysis behavior or IDE compatibility.</p>
+        <p>1.0.3 fixes false merges of same-signature methods across unrelated packages, missing anonymous-constructor calls, unbound method references, generic and array matching, and source-navigation offsets. Search limits now reserve and release references during concurrent branch expansion and cancellation.</p>
+    ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.java</depends>
     <extensions defaultExtensionNs="com.intellij">

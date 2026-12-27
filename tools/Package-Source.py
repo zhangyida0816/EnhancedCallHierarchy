@@ -41,16 +41,20 @@ def verify_binary():
         resources = ROOT / "src/main/resources"
         for p in (resources / "messages").glob("*.properties"):
             require(p.read_bytes() == jar.read(p.relative_to(resources).as_posix()), f"Message mismatch in {p.name}")
+        for name in ("LICENSE", "NOTICE.txt", "THIRD_PARTY_NOTICES.md"):
+            require((ROOT / name).read_bytes() == jar.read("META-INF/" + name), f"License/notice mismatch in {name}")
+        icon = resources / "META-INF/pluginIcon.svg"
+        require(icon.read_bytes() == jar.read("META-INF/pluginIcon.svg"), "Marketplace icon mismatch")
         print(f"Verified {len(classes)} classes and {jar_name}")
 
 
 def make_source():
     paths = set(""".gitattributes .gitignore build.gradle.kts settings.gradle.kts gradle.properties
         gradlew gradlew.bat gradle/NOTICE gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
-        README.md DESIGN.md TEST_REPORT.md LICENSE-APACHE-2.0.txt THIRD_PARTY_NOTICES.md""".split())
+        README.md DESIGN.md TEST_REPORT.md LICENSE NOTICE.txt LICENSE-APACHE-2.0.txt THIRD_PARTY_NOTICES.md""".split())
     for folder in ("src", "tools", "review-1.0.1", "review-1.0.2", "review-1.0.3"):
         for p in (ROOT / folder).rglob("*"):
-            if not p.is_file() or p.suffix not in {".java", ".properties", ".xml", ".py", ".ps1", ".md", ".txt", ".csv"}:
+            if not p.is_file() or p.suffix not in {".java", ".properties", ".xml", ".py", ".ps1", ".md", ".txt", ".csv", ".svg"}:
                 continue
             rel = p.relative_to(ROOT)
             require(not any(x.startswith(".") for x in rel.parts), f"Unexpected hidden path {rel}")
