@@ -1,8 +1,8 @@
-# Enhanced Call Hierarchy 1.0.4
+# Enhanced Call Hierarchy 1.0.5
 
-Java caller analysis for IntelliJ IDEA 2024.2. Open the usual Call Hierarchy on a Java method and choose Standard (native IDEA), Enhanced (contract-aware caller search), or Full (includes alternative implementations for impact analysis). All analysis is local to the IDE: no sign-in, telemetry, network service or source upload is required. Project preferences are stored locally under a hashed project key. See the Chinese documentation below for detailed limits and usage.
+Java caller analysis for IntelliJ IDEA 2024.2 through 2026.3 (target build range 242–263.*). Open the usual Call Hierarchy on a Java method and choose Standard (native IDEA), Enhanced (contract-aware caller search), or Full (includes alternative implementations for impact analysis). All analysis is local to the IDE: no sign-in, telemetry, network service or source upload is required. Project preferences are stored locally under a hashed project key. See the Chinese documentation below for detailed limits and usage.
 
-用于 IntelliJ IDEA 2024.2.1 的 Java 调用者分析插件。基线为 Windows 社区版 IC-242.21829.142，声明兼容 242 到 242.*。其他构建和 Ultimate 版的验证状态见 [测试记录](TEST_REPORT.md)。
+用于 IntelliJ IDEA 2024.2 至 2026.3 的 Java 调用者分析插件。构建基线仍为 IC-242.21829.142 和 Java 21，目标兼容范围 242 到 263.*。实际验证构建及限制见 [兼容性记录](COMPATIBILITY.md)；原有功能测试见 [测试记录](TEST_REPORT.md)。
 
 [本版验收记录](TEST_REPORT.md) · [查询规则](DESIGN.md) · [上一版问题与复现](review-1.0.2/REVIEW.md)
 
@@ -16,7 +16,7 @@ This project is free and open source under the [Apache License 2.0](LICENSE). Se
 
 ## 安装和使用
 
-1. 在 Settings → Plugins → 齿轮菜单 → **Install Plugin from Disk…** 中选择 **`EnhancedCallHierarchy-1.0.4.zip`**，无需解压。带有 `-source` 的 ZIP 供开发使用。本地构建后可在 `build/distributions/` 找到安装包。沿用 1.0.0 至 1.0.2 的插件 ID。保持内置 Java 插件启用，按 IDE 提示重启。
+1. 在 Settings → Plugins → 齿轮菜单 → **Install Plugin from Disk…** 中选择 **`EnhancedCallHierarchy-1.0.5.zip`**，无需解压。带有 `-source` 的 ZIP 供开发使用。本地构建后可在 `build/distributions/` 找到安装包。沿用 1.0.0 至 1.0.2 的插件 ID。保持内置 Java 插件启用，按 IDE 提示重启。
 2. 打开 Java 项目并等待索引完成。在 Java 方法定义名上按原生 **Ctrl + Alt + H**，或选择 Navigate → Call Hierarchy。使用自定义 Keymap 时沿用其原生绑定。
 3. 在原生 Hierarchy 页的 Scope 旁选模式。窗口过窄时请拉宽或查看工具栏的溢出菜单。首次默认标准模式。模式按项目记忆，每个已打开标签单独保存快照。
 4. 展开调用者，双击或用原生导航查看调用位置。选中节点再按同一快捷键，可以该方法为新根。向下视图使用原生查询，禁用模式选择。字段仍走原生浏览器。

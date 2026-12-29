@@ -3,7 +3,7 @@ param(
     [string]$IdeaHome = ".sdk/idea",
     [string]$JbrHome = ".sdk/jbr",
     [string]$GradleHome = ".sdk/gradle/gradle-8.10.2",
-    [string]$Zip = "build/distributions/EnhancedCallHierarchy-1.0.4.zip",
+    [string]$Zip = "build/distributions/EnhancedCallHierarchy-1.0.5.zip",
     [ValidateRange(0,100000)][int]$StressRounds = 0,
     [ValidateRange(768,4096)][int]$HeapMiB = 2048
 )
